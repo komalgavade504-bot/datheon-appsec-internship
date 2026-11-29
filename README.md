@@ -173,11 +173,27 @@ npm test
 - Unauthorized cross-user access.
 - Nonexistent record access.
 
+
 ### Current Test Results
 
 - Test files passed: 2
-- Total tests passed: 10
+- Total tests passed: 12
 - Failed tests: 0
+
+**Unit tests (5):**
+- Access to the user's own record.
+- Prevention of cross-user record access.
+- Verification of record ownership.
+- Rejection of nonexistent records.
+
+**API route tests (7):**
+- Missing authentication token.
+- Invalid authentication token.
+- Expired authentication token.
+- Komal accessing her own record.
+- Rahul accessing his own record.
+- Prevention of cross-user access.
+- Nonexistent record access.
 
 ## Production Build
 
