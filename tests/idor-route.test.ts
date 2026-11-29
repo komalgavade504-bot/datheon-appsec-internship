@@ -1,9 +1,10 @@
 
 import { describe, it, expect } from "vitest";
+import { SignJWT } from "jose";
 import { GET } from "../app/api/users/[id]/route";
 import { createToken } from "../src/lib/auth";
 
-// Use a test-only secret. Never use your real JWT secret here.
+// Test-only secret. Never use your real JWT secret here.
 process.env.JWT_SECRET ??= "test-only-secret-for-id-or-tests-123456789";
 
 async function callRoute(recordId: string, token?: string) {
@@ -22,7 +23,19 @@ async function callRoute(recordId: string, token?: string) {
   });
 }
 
+async function createExpiredToken() {
+  return new SignJWT({})
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject("user-a")
+    .setIssuedAt()
+    .setExpirationTime("0s")
+    .sign(
+      new TextEncoder().encode(process.env.JWT_SECRET!)
+    );
+}
+
 describe("GET /api/users/[id] - BOLA/IDOR protection", () => {
+
   it("returns 401 when no token is provided", async () => {
     const response = await callRoute("101");
 
@@ -31,6 +44,13 @@ describe("GET /api/users/[id] - BOLA/IDOR protection", () => {
 
   it("returns 401 when an invalid token is provided", async () => {
     const response = await callRoute("101", "invalid-token");
+
+    expect(response.status).toBe(401);
+  });
+
+  it("returns 401 when an expired token is provided", async () => {
+    const expiredToken = await createExpiredToken();
+    const response = await callRoute("101", expiredToken);
 
     expect(response.status).toBe(401);
   });
@@ -57,4 +77,13 @@ describe("GET /api/users/[id] - BOLA/IDOR protection", () => {
 
     expect(response.status).toBe(404);
   });
+
+});
+it("allows the second user to access their own record", async () => {
+  const token = await createToken("user-b");
+  const response = await callRoute("102", token);
+  const body = await response.json();
+
+  expect(response.status).toBe(200);
+  expect(body.student.name).toBe("Rahul");
 });

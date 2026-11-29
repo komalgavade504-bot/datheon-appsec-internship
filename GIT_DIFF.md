@@ -30,11 +30,43 @@ Prevent Broken Object Level Authorization (BOLA), also known as Insecure Direct 
 - Returned 401 for missing or invalid authentication.
 - Returned 404 for inaccessible or nonexistent records.
 
-## 4. Automated Tests
+
+## 4. Automated Security Tests
 
 **Files:**
 - `tests/idor.test.ts`
 - `tests/idor-route.test.ts`
+
+### Unit Tests (5)
+- Access to the user's own record.
+- Prevention of cross-user record access.
+- Verification of record ownership.
+- Rejection of nonexistent records.
+
+### API Route Tests (7)
+- Missing authentication token.
+- Invalid authentication token.
+- Expired authentication token.
+- Komal accessing her own record.
+- Rahul accessing his own record.
+- Prevention of cross-user access.
+- Nonexistent record access.
+
+## 5. Verification
+
+Commands executed:
+
+```bash
+npm test
+npm run build
+```
+
+Results:
+- 2 test files passed.
+- 12 automated tests passed.
+- 0 test failures.
+- Production build previously completed successfully.
+
 
 Test scenarios:
 - Access to the user's own record.
