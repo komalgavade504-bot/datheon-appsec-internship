@@ -1,42 +1,42 @@
 
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+
 import { verifyToken } from "../../../../src/lib/auth";
 import { studentRecords } from "../../../../src/lib/demo-data";
 
 export async function GET(
-  request: Request,
+  request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    // Step 1: Read the Authorization header
     const authorization = request.headers.get("authorization");
+    const bearerToken = authorization?.startsWith("Bearer ")
+      ? authorization.slice("Bearer ".length)
+      : null;
 
-    if (!authorization || !authorization.startsWith("Bearer ")) {
+    const cookieToken = request.cookies.get("session")?.value;
+    const token = bearerToken ?? cookieToken;
+
+    if (!token) {
       return NextResponse.json(
         { message: "Authentication required" },
         { status: 401 }
       );
     }
 
-    // Step 2: Extract and verify JWT
-    const token = authorization.slice(7);
     const userId = await verifyToken(token);
 
     if (!userId) {
       return NextResponse.json(
-        { message: "Invalid or expired token" },
+        { message: "Invalid or expired session" },
         { status: 401 }
       );
     }
 
-    // Step 3: Get requested student ID
     const { id } = await context.params;
 
-    // Step 4: Verify record ownership
     const student = studentRecords.find(
-      (record) =>
-        record.id === id &&
-        record.ownerId === userId
+      (record) => record.id === id && record.ownerId === userId
     );
 
     if (!student) {
@@ -46,7 +46,6 @@ export async function GET(
       );
     }
 
-    // Step 5: Return authorized record
     return NextResponse.json(
       { student },
       {
@@ -56,7 +55,6 @@ export async function GET(
         },
       }
     );
-
   } catch {
     return NextResponse.json(
       { message: "Internal server error" },

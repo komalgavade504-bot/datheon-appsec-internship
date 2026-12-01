@@ -1,61 +1,84 @@
-
-import { NextResponse } from "next/server";
+﻿
+import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 
+import {
+  createRefreshToken,
+  createToken,
+  verifyRefreshToken,
+} from "../../../../src/lib/auth";
+
 import { demoUsers } from "../../../../src/lib/demo-data";
-import { createToken } from "../../../../src/lib/auth";
-
-
+import { storeRefreshToken } from "../../../../src/lib/refresh-store";
 
 const loginSchema = z.object({
-  email: z.string().email(),
+  email: z.string().trim().toLowerCase().email(),
   password: z.string().min(1),
 });
 
-export async function POST(request: Request) {
-  try {
-    const body = await request.json();
-    const result = loginSchema.safeParse(body);
+export async function POST(request: NextRequest) {
+  let body: unknown;
 
-    if (!result.success) {
+  // Parse JSON request
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      { message: "Invalid JSON request body" },
+      { status: 400 }
+    );
+  }
+
+  try {
+    // Validate input
+    const parsed = loginSchema.safeParse(body);
+
+    if (!parsed.success) {
       return NextResponse.json(
-        { message: "Invalid login details" },
+        { message: "Valid email and password are required" },
         { status: 400 }
       );
     }
 
-    const { email, password } = result.data;
+    const { email, password } = parsed.data;
 
+    // Find user
     const user = demoUsers.find(
-      (item) => item.email.toLowerCase() === email.toLowerCase()
+      (candidate) => candidate.email === email
     );
 
-    if (!user || !user.passwordHash) {
+    // Verify password
+    if (
+      !user ||
+      !user.passwordHash ||
+      !(await bcrypt.compare(password, user.passwordHash))
+    ) {
       return NextResponse.json(
         { message: "Invalid email or password" },
         { status: 401 }
       );
     }
 
-    const passwordMatches = await bcrypt.compare(
-      password,
-      user.passwordHash
-    );
+    // Generate access and refresh tokens
+    const accessToken = await createToken(user.id);
+    const refreshToken = await createRefreshToken(user.id);
 
-    if (!passwordMatches) {
-      return NextResponse.json(
-        { message: "Invalid email or password" },
-        { status: 401 }
-      );
+    // Verify and register the refresh token
+    const refreshPayload = await verifyRefreshToken(refreshToken);
+
+    if (!refreshPayload) {
+      throw new Error("Unable to verify newly created refresh token");
     }
 
-    const token = await createToken(user.id);
+    storeRefreshToken(refreshPayload.tokenId, user.id);
 
-    return NextResponse.json(
+    const secure = process.env.NODE_ENV === "production";
+
+    // Create response
+    const response = NextResponse.json(
       {
         message: "Login successful",
-        token,
         user: {
           id: user.id,
           email: user.email,
@@ -68,10 +91,30 @@ export async function POST(request: Request) {
         },
       }
     );
+
+    // Set HTTP-only access cookie
+    response.cookies.set("session", accessToken, {
+      httpOnly: true,
+      secure,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 15 * 60,
+    });
+
+    // Set HTTP-only refresh cookie
+    response.cookies.set("refresh", refreshToken, {
+      httpOnly: true,
+      secure,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 7 * 24 * 60 * 60,
+    });
+
+    return response;
   } catch {
     return NextResponse.json(
-      { message: "Unable to process login request" },
-      { status: 400 }
+      { message: "Unable to log in" },
+      { status: 500 }
     );
   }
 }
